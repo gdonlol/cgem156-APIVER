@@ -41,23 +41,30 @@ class AttentionCouple:
             "required": {
                 "model": ("MODEL", ),
                 "base_mask": ("MASK",),
+                "cond_1": ("CONDITIONING",),
+                "mask_1": ("MASK",),
+                "cond_2": ("CONDITIONING",),
+                "mask_2": ("MASK",),
             }
         }
     RETURN_TYPES = ("MODEL", )
     FUNCTION = "attention_couple_simple"
     CATEGORY = CATEGORY_NAME
 
-    def attention_couple_simple(self, model, base_mask, **kwargs): 
+    def attention_couple_simple(self, model, base_mask, cond_1, mask_1, cond_2, mask_2): 
         
         new_model = model.clone()
-        num_conds = len(kwargs) // 2 + 1
 
-        mask = [base_mask] + [kwargs[f"mask_{i}"] for i in range(1, num_conds)]
-        mask = torch.stack(mask, dim=0)
+        # Fixed layout: base region + two conditional regions.
+        cond_inputs = [cond_1[0][0], cond_2[0][0]]
+        mask_inputs = [base_mask, mask_1, mask_2]
+        num_conds = 3
+
+        mask = torch.stack(mask_inputs, dim=0)
         assert mask.sum(dim=0).min() > 0, "There are areas that are zero in all masks."
         self.mask = mask / mask.sum(dim=0, keepdim=True)
 
-        self.conds = [kwargs[f"cond_{i}"][0][0] for i in range(1, num_conds)]
+        self.conds = cond_inputs
         num_tokens = [cond.shape[1] for cond in self.conds]
 
         def attn2_patch(q, k, v, extra_options):
